@@ -130,6 +130,22 @@ body,
   color: #E4E4EF;
 }
 
+.cm-json-key {
+  color: #8B6AFF;
+}
+
+.cm-json-string {
+  color: #5CD89A;
+}
+
+.cm-json-number {
+  color: #F0A840;
+}
+
+.cm-json-bool {
+  color: #B44AEA;
+}
+
 /* highlight.js theme for response preview */
 .hljs-anvil .hljs-attr,
 .hljs-anvil .hljs-attribute {

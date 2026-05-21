@@ -24,6 +24,10 @@ const commentDeco = Decoration.mark({ class: 'cm-http-comment' })
 const headerNameDeco = Decoration.mark({ class: 'cm-http-header-name' })
 const headerValueDeco = Decoration.mark({ class: 'cm-http-header-value' })
 const variableDeco = Decoration.mark({ class: 'cm-http-variable' })
+const jsonKeyDeco = Decoration.mark({ class: 'cm-json-key' })
+const jsonStringDeco = Decoration.mark({ class: 'cm-json-string' })
+const jsonNumberDeco = Decoration.mark({ class: 'cm-json-number' })
+const jsonBoolDeco = Decoration.mark({ class: 'cm-json-bool' })
 
 function buildDecorations(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>()
@@ -78,7 +82,9 @@ function buildDecorations(view: EditorView): DecorationSet {
       }
     }
 
-    // Variable highlighting in any line
+    if (inBody) {
+      addJsonDecos(builder, line, text)
+    }
     addVariableDecos(builder, line, text)
   }
 
@@ -94,6 +100,50 @@ function addVariableDecos(
   VARIABLE_RE.lastIndex = 0
   while ((match = VARIABLE_RE.exec(text)) !== null) {
     builder.add(line.from + match.index, line.from + match.index + match[0].length, variableDeco)
+  }
+}
+
+function addJsonDecos(
+  builder: RangeSetBuilder<Decoration>,
+  line: { from: number },
+  text: string,
+) {
+  let i = 0
+  while (i < text.length) {
+    if (text[i] === '"') {
+      let end = i + 1
+      while (end < text.length && text[end] !== '"') {
+        if (text[end] === '\\') end++
+        end++
+      }
+      end++
+      let j = end
+      while (j < text.length && text[j] === ' ') j++
+      const isKey = text[j] === ':'
+      builder.add(line.from + i, line.from + Math.min(end, text.length), isKey ? jsonKeyDeco : jsonStringDeco)
+      i = end
+    } else if ((/\d/.test(text[i]) || (text[i] === '-' && /\d/.test(text[i + 1] ?? ''))) && (i === 0 || /[\s,\[:{]/.test(text[i - 1]))) {
+      let end = i
+      if (text[end] === '-') end++
+      while (end < text.length && /[\d.eE+\-]/.test(text[end])) end++
+      if (end > i) {
+        builder.add(line.from + i, line.from + end, jsonNumberDeco)
+        i = end
+      } else {
+        i++
+      }
+    } else if (/[tfn]/.test(text[i]) && (i === 0 || /[\s,\[:{]/.test(text[i - 1]))) {
+      const rest = text.slice(i)
+      const m = rest.match(/^(true|false|null)\b/)
+      if (m) {
+        builder.add(line.from + i, line.from + i + m[0].length, jsonBoolDeco)
+        i += m[0].length
+      } else {
+        i++
+      }
+    } else {
+      i++
+    }
   }
 }
 
