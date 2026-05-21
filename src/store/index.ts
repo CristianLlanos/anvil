@@ -3,6 +3,7 @@ import type {
   Collection,
   EnvironmentFile,
   ExecutionResult,
+  HistoryEntry,
   HttpResponse,
   ParsedRequest,
   ResponseTab,
@@ -41,6 +42,15 @@ interface AnvilState {
   updateExecutionResult: (index: number, patch: Partial<ExecutionResult>) => void
   runId: number
   incrementRunId: () => number
+
+  // Saved filters (request identity -> JSON path filter)
+  savedFilters: Record<string, string>
+  setSavedFilters: (filters: Record<string, string>) => void
+  updateSavedFilter: (identity: string, filter: string) => void
+
+  // Request history (in-memory)
+  history: HistoryEntry[]
+  addHistoryEntry: (entry: HistoryEntry) => void
 
   // Environments
   environments: EnvironmentFile
@@ -114,6 +124,19 @@ export const useStore = create<AnvilState>((set) => ({
     })
     return newId
   },
+
+  savedFilters: {},
+  setSavedFilters: (filters) => set({ savedFilters: filters }),
+  updateSavedFilter: (identity, filter) =>
+    set((state) => ({
+      savedFilters: { ...state.savedFilters, [identity]: filter },
+    })),
+
+  history: [],
+  addHistoryEntry: (entry) =>
+    set((state) => ({
+      history: [entry, ...state.history].slice(0, 100),
+    })),
 
   environments: {
     environments: [{ name: 'default', variables: {} as Record<string, import('./types').EnvVariable> }],

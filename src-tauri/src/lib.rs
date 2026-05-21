@@ -21,6 +21,8 @@ pub fn run() {
             commands::save_collection,
             commands::export_environments,
             commands::import_environments,
+            commands::load_filters,
+            commands::save_filters,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

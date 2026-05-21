@@ -54,6 +54,17 @@ export type ResponseTab = 'body' | 'headers'
 
 export type ExecutionStatus = 'pending' | 'sending' | 'done' | 'error'
 
+export interface HistoryEntry {
+  id: string
+  requestIdentity: string
+  method: string
+  url: string
+  name?: string
+  response: HttpResponse
+  filter: string
+  timestamp: number
+}
+
 export interface ExecutionResult {
   index: number
   status: ExecutionStatus

@@ -6,6 +6,8 @@ import { ResponsePanel } from './components/ResponsePanel'
 import { EnvironmentPicker } from './components/EnvironmentPicker'
 import { EnvironmentEditor } from './components/EnvironmentEditor'
 import { parseHttpFile, resolveVariables, substituteVariables } from './utils/httpParser'
+import { getRequestIdentity } from './utils/requestIdentity'
+import { HistoryPanel } from './components/HistoryPanel'
 import type { Collection, ExecutionResult, HttpRequest, HttpResponse } from './store/types'
 
 const SCRATCH_ID = 'scratch'
@@ -20,18 +22,24 @@ export default function App() {
   const setError = useStore((s) => s.setError)
   const environments = useStore((s) => s.environments)
   const setActiveRequestIndex = useStore((s) => s.setActiveRequestIndex)
+  const savedFilters = useStore((s) => s.savedFilters)
   const [dividerX, setDividerX] = useState(50)
   const [showEnvEditor, setShowEnvEditor] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
   const [ready, setReady] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // Load scratch collection on startup
+  // Load scratch collection and saved filters on startup
   useEffect(() => {
-    invoke<Collection[]>('load_collections').then((collections) => {
+    Promise.all([
+      invoke<Collection[]>('load_collections'),
+      invoke<Record<string, string>>('load_filters').catch(() => ({})),
+    ]).then(([collections, filters]) => {
       const scratch = collections.find((c) => c.id === SCRATCH_ID)
       if (scratch && scratch.content.trim()) {
         setEditorContent(scratch.content)
       }
+      useStore.getState().setSavedFilters(filters)
       setReady(true)
     }).catch(() => setReady(true))
   }, [setEditorContent])
@@ -46,6 +54,27 @@ export default function App() {
     }, SAVE_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [editorContent, ready])
+
+  // Auto-save filters
+  useEffect(() => {
+    if (!ready) return
+    const timer = setTimeout(() => {
+      invoke('save_filters', { filters: savedFilters }).catch(() => {})
+    }, SAVE_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [savedFilters, ready])
+
+  // Cmd+H to open history
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === 'h') {
+        e.preventDefault()
+        setShowHistory((prev) => !prev)
+      }
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [])
 
   // Cmd+Shift+E to open environment editor
   useEffect(() => {
@@ -101,6 +130,19 @@ export default function App() {
         })
 
         setResponse(response)
+        const identity = getRequestIdentity(req)
+        const filter = useStore.getState().savedFilters[identity] ?? ''
+        useStore.getState().setResponseFilter(filter)
+        useStore.getState().addHistoryEntry({
+          id: crypto.randomUUID(),
+          requestIdentity: identity,
+          method: req.method,
+          url: req.url,
+          name: req.name,
+          response,
+          filter,
+          timestamp: Date.now(),
+        })
       } catch (err) {
         setError(String(err))
       } finally {
@@ -120,12 +162,13 @@ export default function App() {
       )
       const vars = resolveVariables(activeEnv?.variables ?? {})
 
-      const initial: ExecutionResult[] = requests.map((_, i) => ({
+      const sf = useStore.getState().savedFilters
+      const initial: ExecutionResult[] = requests.map((req, i) => ({
         index: i,
         status: 'pending',
         response: null,
         error: null,
-        filter: '',
+        filter: sf[getRequestIdentity(req)] ?? '',
       }))
 
       setResponse(null)
@@ -157,6 +200,17 @@ export default function App() {
             request: resolvedRequest,
           })
           useStore.getState().updateExecutionResult(i, { status: 'done', response })
+          const identity = getRequestIdentity(req)
+          useStore.getState().addHistoryEntry({
+            id: crypto.randomUUID(),
+            requestIdentity: identity,
+            method: req.method,
+            url: req.url,
+            name: req.name,
+            response,
+            filter: useStore.getState().savedFilters[identity] ?? '',
+            timestamp: Date.now(),
+          })
         } catch (err) {
           useStore.getState().updateExecutionResult(i, { status: 'error', error: String(err) })
         }
@@ -240,6 +294,18 @@ export default function App() {
       {/* Environment editor modal */}
       {showEnvEditor && (
         <EnvironmentEditor onClose={() => setShowEnvEditor(false)} />
+      )}
+      {showHistory && (
+        <HistoryPanel
+          onClose={() => setShowHistory(false)}
+          onSelectEntry={(entry) => {
+            useStore.getState().setExecutionResults(null)
+            setResponse(entry.response)
+            setError(null)
+            useStore.getState().setResponseFilter(entry.filter)
+            setShowHistory(false)
+          }}
+        />
       )}
     </div>
   )

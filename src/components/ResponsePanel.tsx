@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { formatBytes } from '../utils/formatBytes'
+import { getRequestIdentity } from '../utils/requestIdentity'
 import type { ExecutionResult, HttpResponse, ResponseTab } from '../store/types'
 import hljs from 'highlight.js/lib/core'
 import json from 'highlight.js/lib/languages/json'
@@ -39,6 +40,8 @@ export function ResponsePanel() {
   const selectedResultIndex = useStore((s) => s.selectedResultIndex)
   const setSelectedResultIndex = useStore((s) => s.setSelectedResultIndex)
   const parsedRequests = useStore((s) => s.parsedRequests)
+  const activeRequestIndex = useStore((s) => s.activeRequestIndex)
+  const savedFilters = useStore((s) => s.savedFilters)
   const updateExecutionResult = useStore((s) => s.updateExecutionResult)
 
   const isRunAllMode = executionResults !== null && executionResults.length > 1
@@ -59,7 +62,11 @@ export function ResponsePanel() {
             responseTab={responseTab}
             setResponseTab={setResponseTab}
             filter={selectedResult.filter}
-            onFilterChange={(f) => updateExecutionResult(selectedResultIndex, { filter: f })}
+            onFilterChange={(f) => {
+              updateExecutionResult(selectedResultIndex, { filter: f })
+              const req = parsedRequests[selectedResult.index]
+              if (req) useStore.getState().updateSavedFilter(getRequestIdentity(req), f)
+            }}
           />
         ) : selectedResult?.status === 'sending' ? (
           <div className="flex items-center justify-center flex-1 text-text-secondary font-sans">
@@ -123,12 +130,17 @@ export function ResponsePanel() {
     )
   }
 
+  const activeReq = parsedRequests[activeRequestIndex]
+  const activeIdentity = activeReq ? getRequestIdentity(activeReq) : null
+
   return (
     <div className="flex flex-col h-full">
       <ResponseDetail
         response={response}
         responseTab={responseTab}
         setResponseTab={setResponseTab}
+        filter={activeIdentity ? savedFilters[activeIdentity] ?? '' : undefined}
+        onFilterChange={activeIdentity ? (f) => useStore.getState().updateSavedFilter(activeIdentity, f) : undefined}
       />
     </div>
   )

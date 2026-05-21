@@ -99,3 +99,33 @@ pub fn import_environments(path: String) -> Result<EnvironmentFile, String> {
         serde_json::from_str(&content).map_err(|e| format!("Parse error: {}", e))?;
     environment::migrate_from_value(&raw).ok_or_else(|| "Invalid environment file format".to_string())
 }
+
+fn filters_path() -> PathBuf {
+    let dir = dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("anvil");
+    fs::create_dir_all(&dir).ok();
+    dir.join("filters.json")
+}
+
+#[tauri::command]
+pub fn load_filters() -> HashMap<String, String> {
+    let path = filters_path();
+    if path.exists() {
+        fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    } else {
+        HashMap::new()
+    }
+}
+
+#[tauri::command]
+pub fn save_filters(filters: HashMap<String, String>) -> Result<(), String> {
+    let path = filters_path();
+    let content =
+        serde_json::to_string_pretty(&filters).map_err(|e| format!("Serialize error: {}", e))?;
+    fs::write(&path, content).map_err(|e| format!("Write error: {}", e))?;
+    Ok(())
+}

@@ -95,9 +95,16 @@ export function RequestSwitcher({ requests, activeIndex, onSelect, onClose }: Re
     setSelectedIndex(0)
   }, [filter])
 
-  // Focus input on mount
+  // Focus input on mount + redirect printable keys
   useEffect(() => {
     inputRef.current?.focus()
+    const handler = (e: KeyboardEvent) => {
+      if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && document.activeElement !== inputRef.current) {
+        inputRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
   }, [])
 
   // Scroll selected into view

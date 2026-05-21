@@ -341,6 +341,7 @@ export function Editor({ onRunRequest, onRunAllRequests }: EditorProps) {
           <span>{navigator.platform.includes('Mac') ? '\u2318\u21E7' : 'Ctrl+Shift+'}E environments</span>
           <span>{navigator.platform.includes('Mac') ? '\u2318' : 'Ctrl+'}Enter run</span>
           <span>{navigator.platform.includes('Mac') ? '\u2318\u21e7' : 'Ctrl+Shift+'}Enter run all</span>
+          <span>{navigator.platform.includes('Mac') ? '\u2318' : 'Ctrl+'}H history</span>
         </div>
       </div>
 
