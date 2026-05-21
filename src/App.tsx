@@ -68,6 +68,15 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [savedFilters, ready])
 
+  // Auto-save environments (active selection + variable changes from picker)
+  useEffect(() => {
+    if (!ready) return
+    const timer = setTimeout(() => {
+      invoke('save_environments', { envFile: environments }).catch(() => {})
+    }, SAVE_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [environments, ready])
+
   // Cmd+H to open history
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {

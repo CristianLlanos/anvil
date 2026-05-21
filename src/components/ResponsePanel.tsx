@@ -106,13 +106,24 @@ export function ResponsePanel() {
   }
 
   if (error) {
+    const cleanError = error.replace(/^Error:\s*/i, '')
+    const [title, ...rest] = cleanError.split('\n\n')
+    const hint = rest.join('\n\n').trim()
     return (
-      <div className="flex items-center justify-center h-full p-4">
-        <div className="max-w-md text-center">
-          <div className="text-error text-[12px] font-semibold mb-3 font-sans">Request failed</div>
-          <div className="text-text-secondary text-[11px] font-mono bg-surface-raised rounded p-3 whitespace-pre-wrap text-left leading-relaxed">
-            {error}
+      <div className="flex items-center justify-center h-full p-6">
+        <div className="max-w-sm w-full">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="w-2 h-2 rounded-full bg-error shrink-0" />
+            <span className="text-text-primary text-[12px] font-sans font-medium">Request failed</span>
           </div>
+          <div className="text-text-primary text-[13px] font-mono leading-relaxed mb-3">
+            {title}
+          </div>
+          {hint && (
+            <div className="text-text-secondary text-[11px] font-sans leading-relaxed opacity-70">
+              {hint}
+            </div>
+          )}
         </div>
       </div>
     )
