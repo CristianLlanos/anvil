@@ -1,0 +1,237 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0D0D12;
+  --color-surface: #15151E;
+  --color-surface-raised: #1E1E2A;
+  --color-border: #303045;
+  --color-text-primary: #E4E4EF;
+  --color-text-secondary: #9494AE;
+  --color-accent: #8B6AFF;
+  --color-accent-secondary: #B44AEA;
+  --color-error: #F06080;
+  --color-success: #5CD89A;
+  --color-warning: #F0A840;
+
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono",
+    Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+/* CodeMirror theme overrides */
+.cm-editor {
+  height: 100%;
+  background: transparent !important;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.cm-editor .cm-content {
+  caret-color: var(--color-accent);
+  line-height: 1.6;
+}
+
+.cm-editor .cm-gutters .cm-gutterElement {
+  line-height: 1.6;
+  padding: 0 16px 0 12px;
+}
+
+.cm-editor .cm-cursor {
+  border-left-color: var(--color-accent);
+}
+
+.cm-editor .cm-gutters {
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+.cm-editor .cm-activeLineGutter {
+  background: var(--color-surface-raised);
+}
+
+.cm-editor .cm-activeLine {
+  background: rgba(139, 106, 255, 0.05);
+}
+
+.cm-editor .cm-selectionBackground,
+.cm-editor ::selection {
+  background: rgba(139, 106, 255, 0.2) !important;
+}
+
+.cm-editor .cm-matchingBracket {
+  background: rgba(139, 106, 255, 0.3);
+  outline: none;
+}
+
+.cm-editor .cm-line {
+  padding: 0 4px;
+}
+
+/* HTTP syntax highlighting */
+.cm-http-method {
+  color: #B44AEA;
+  font-weight: 700;
+}
+
+.cm-http-url {
+  color: #5CD89A;
+}
+
+.cm-http-version {
+  color: #9494AE;
+}
+
+.cm-http-header-name {
+  color: #8B6AFF;
+}
+
+.cm-http-header-value {
+  color: #E4E4EF;
+}
+
+.cm-http-separator {
+  color: #606078;
+  font-style: italic;
+}
+
+.cm-http-comment {
+  color: #606078;
+  font-style: italic;
+}
+
+.cm-http-variable {
+  color: #F0C060;
+}
+
+.cm-http-body {
+  color: #E4E4EF;
+}
+
+/* highlight.js theme for response preview */
+.hljs-anvil .hljs-attr,
+.hljs-anvil .hljs-attribute {
+  color: #8B6AFF;
+}
+
+.hljs-anvil .hljs-string {
+  color: #5CD89A;
+}
+
+.hljs-anvil .hljs-number {
+  color: #F0A840;
+}
+
+.hljs-anvil .hljs-literal {
+  color: #B44AEA;
+}
+
+.hljs-anvil .hljs-keyword {
+  color: #B44AEA;
+}
+
+.hljs-anvil .hljs-tag {
+  color: #F06080;
+}
+
+.hljs-anvil .hljs-name {
+  color: #F06080;
+}
+
+.hljs-anvil .hljs-selector-tag {
+  color: #F06080;
+}
+
+.hljs-anvil .hljs-selector-class {
+  color: #5CD89A;
+}
+
+.hljs-anvil .hljs-selector-id {
+  color: #F0A840;
+}
+
+.hljs-anvil .hljs-comment {
+  color: #606078;
+  font-style: italic;
+}
+
+.hljs-anvil .hljs-punctuation {
+  color: #9494AE;
+}
+
+/* Dark-themed scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar:hover {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3a50;
+  border: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Modal animations */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.15s ease-out;
+}
+
+.animate-scale-in {
+  animation: scale-in 0.15s ease-out;
+}

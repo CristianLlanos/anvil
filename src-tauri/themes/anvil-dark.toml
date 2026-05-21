@@ -1,0 +1,15 @@
+name = "Anvil Dark"
+author = "Anvil"
+
+[colors]
+background = "#0D0D12"
+surface = "#15151E"
+surface_raised = "#1E1E2A"
+border = "#303045"
+text_primary = "#E4E4EF"
+text_secondary = "#9494AE"
+accent_primary = "#8B6AFF"
+accent_secondary = "#B44AEA"
+error = "#F06080"
+success = "#5CD89A"
+warning = "#F0A840"
