@@ -6,7 +6,7 @@ import { ResponsePanel } from './components/ResponsePanel'
 import { EnvironmentPicker } from './components/EnvironmentPicker'
 import { EnvironmentEditor } from './components/EnvironmentEditor'
 import { parseHttpFile, resolveVariables, substituteVariables } from './utils/httpParser'
-import type { Collection, HttpRequest, HttpResponse } from './store/types'
+import type { Collection, ExecutionResult, HttpRequest, HttpResponse } from './store/types'
 
 const SCRATCH_ID = 'scratch'
 const SAVE_DEBOUNCE_MS = 1000
@@ -72,6 +72,7 @@ export default function App() {
       if (!req) return
 
       setActiveRequestIndex(index)
+      useStore.getState().setExecutionResults(null)
       setResponse(null)
       setError(null)
       setIsLoading(true)
@@ -107,6 +108,63 @@ export default function App() {
       }
     },
     [editorContent, environments, setActiveRequestIndex, setResponse, setError, setIsLoading],
+  )
+
+  const runAllRequests = useCallback(
+    async () => {
+      const requests = parseHttpFile(editorContent)
+      if (requests.length === 0) return
+
+      const activeEnv = environments.environments.find(
+        (e) => e.name === environments.active,
+      )
+      const vars = resolveVariables(activeEnv?.variables ?? {})
+
+      const initial: ExecutionResult[] = requests.map((_, i) => ({
+        index: i,
+        status: 'pending',
+        response: null,
+        error: null,
+        filter: '',
+      }))
+
+      setResponse(null)
+      setError(null)
+      setIsLoading(true)
+      useStore.getState().setExecutionResults(initial)
+      useStore.getState().setSelectedResultIndex(0)
+      const currentRunId = useStore.getState().incrementRunId()
+
+      for (let i = 0; i < requests.length; i++) {
+        if (useStore.getState().runId !== currentRunId) break
+        const req = requests[i]
+        useStore.getState().updateExecutionResult(i, { status: 'sending' })
+        useStore.getState().setSelectedResultIndex(i)
+
+        try {
+          const resolvedRequest: HttpRequest = {
+            method: req.method,
+            url: substituteVariables(req.url, vars),
+            headers: Object.fromEntries(
+              Object.entries(req.headers).map(([k, v]) => [
+                k,
+                substituteVariables(v, vars),
+              ]),
+            ),
+            body: req.body ? substituteVariables(req.body, vars) : null,
+          }
+          const response = await invoke<HttpResponse>('execute_request', {
+            request: resolvedRequest,
+          })
+          useStore.getState().updateExecutionResult(i, { status: 'done', response })
+        } catch (err) {
+          useStore.getState().updateExecutionResult(i, { status: 'error', error: String(err) })
+        }
+      }
+
+      setIsLoading(false)
+    },
+    [editorContent, environments, setResponse, setError, setIsLoading],
   )
 
   // Divider drag
@@ -165,7 +223,7 @@ export default function App() {
       <div ref={containerRef} className="flex flex-1 overflow-hidden">
         {/* Editor pane */}
         <div className="overflow-hidden" style={{ width: `${dividerX}%` }}>
-          {ready && <Editor onRunRequest={runRequest} />}
+          {ready && <Editor onRunRequest={runRequest} onRunAllRequests={runAllRequests} />}
         </div>
 
         {/* Divider */}

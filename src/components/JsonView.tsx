@@ -4,11 +4,15 @@ import { useStore } from '../store'
 interface JsonViewProps {
   data: unknown
   onShowRaw?: () => void
+  filter?: string
+  onFilterChange?: (filter: string) => void
 }
 
-export function JsonView({ data, onShowRaw }: JsonViewProps) {
-  const filter = useStore((s) => s.responseFilter)
-  const setFilter = useStore((s) => s.setResponseFilter)
+export function JsonView({ data, onShowRaw, filter: filterProp, onFilterChange }: JsonViewProps) {
+  const storeFilter = useStore((s) => s.responseFilter)
+  const storeSetFilter = useStore((s) => s.setResponseFilter)
+  const filter = filterProp ?? storeFilter
+  const setFilter = onFilterChange ?? storeSetFilter
   const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(new Set())
 
   const toggle = useCallback((path: string) => {

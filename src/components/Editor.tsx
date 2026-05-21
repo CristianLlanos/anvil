@@ -112,13 +112,24 @@ const httpHighlighter = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 )
 
-// Cmd-held request highlight
+// Cmd-held / Cmd+Shift-held request highlight
 const cmdHeldEffect = StateEffect.define<boolean>()
 const cmdHeldField = StateField.define<boolean>({
   create: () => false,
   update(value, tr) {
     for (const e of tr.effects) {
       if (e.is(cmdHeldEffect)) return e.value
+    }
+    return value
+  },
+})
+
+const shiftHeldEffect = StateEffect.define<boolean>()
+const shiftHeldField = StateField.define<boolean>({
+  create: () => false,
+  update(value, tr) {
+    for (const e of tr.effects) {
+      if (e.is(shiftHeldEffect)) return e.value
     }
     return value
   },
@@ -136,22 +147,35 @@ const cmdHighlightPlugin = ViewPlugin.fromClass(
       if (
         update.docChanged ||
         update.selectionSet ||
-        update.transactions.some((t) => t.effects.some((e) => e.is(cmdHeldEffect)))
+        update.transactions.some((t) =>
+          t.effects.some((e) => e.is(cmdHeldEffect) || e.is(shiftHeldEffect)),
+        )
       ) {
         this.decorations = this.build(update.view)
       }
     }
     build(view: EditorView): DecorationSet {
       if (!view.state.field(cmdHeldField)) return Decoration.none
-      const pos = view.state.selection.main.head
-      const line = view.state.doc.lineAt(pos).number - 1
       const requests = useStore.getState().parsedRequests
-      const idx = requests.findIndex((r) => line >= r.lineStart && line <= r.lineEnd)
-      const req = idx >= 0 ? requests[idx] : requests[useStore.getState().activeRequestIndex]
-      if (!req) return Decoration.none
+      if (requests.length === 0) return Decoration.none
+
       const builder = new RangeSetBuilder<Decoration>()
-      for (let i = req.lineStart; i <= req.lineEnd && i + 1 <= view.state.doc.lines; i++) {
-        builder.add(view.state.doc.line(i + 1).from, view.state.doc.line(i + 1).from, cmdHighlightDeco)
+
+      if (view.state.field(shiftHeldField)) {
+        for (const req of requests) {
+          for (let i = req.lineStart; i <= req.lineEnd && i + 1 <= view.state.doc.lines; i++) {
+            builder.add(view.state.doc.line(i + 1).from, view.state.doc.line(i + 1).from, cmdHighlightDeco)
+          }
+        }
+      } else {
+        const pos = view.state.selection.main.head
+        const line = view.state.doc.lineAt(pos).number - 1
+        const idx = requests.findIndex((r) => line >= r.lineStart && line <= r.lineEnd)
+        const req = idx >= 0 ? requests[idx] : requests[useStore.getState().activeRequestIndex]
+        if (!req) return Decoration.none
+        for (let i = req.lineStart; i <= req.lineEnd && i + 1 <= view.state.doc.lines; i++) {
+          builder.add(view.state.doc.line(i + 1).from, view.state.doc.line(i + 1).from, cmdHighlightDeco)
+        }
       }
       return builder.finish()
     }
@@ -170,13 +194,16 @@ const darkTheme = EditorView.theme({
 
 interface EditorProps {
   onRunRequest: (index: number) => void
+  onRunAllRequests: () => void
 }
 
-export function Editor({ onRunRequest }: EditorProps) {
+export function Editor({ onRunRequest, onRunAllRequests }: EditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onRunRequestRef = useRef(onRunRequest)
   onRunRequestRef.current = onRunRequest
+  const onRunAllRequestsRef = useRef(onRunAllRequests)
+  onRunAllRequestsRef.current = onRunAllRequests
   const editorContent = useStore((s) => s.editorContent)
   const setEditorContent = useStore((s) => s.setEditorContent)
   const parsedRequests = useStore((s) => s.parsedRequests)
@@ -224,6 +251,13 @@ export function Editor({ onRunRequest }: EditorProps) {
         history(),
         Prec.highest(keymap.of([
           {
+            key: 'Mod-Shift-Enter',
+            run: () => {
+              onRunAllRequestsRef.current()
+              return true
+            },
+          },
+          {
             key: 'Mod-Enter',
             run: (view) => {
               const pos = view.state.selection.main.head
@@ -247,6 +281,7 @@ export function Editor({ onRunRequest }: EditorProps) {
         ]),
         httpHighlighter,
         cmdHeldField,
+        shiftHeldField,
         cmdHighlightPlugin,
         darkTheme,
         EditorView.updateListener.of((update) => {
@@ -264,14 +299,17 @@ export function Editor({ onRunRequest }: EditorProps) {
 
     viewRef.current = view
 
-    const syncCmdState = (held: boolean) => {
-      if (held !== view.state.field(cmdHeldField)) {
-        view.dispatch({ effects: cmdHeldEffect.of(held) })
-      }
+    const syncModState = (cmd: boolean, shift: boolean) => {
+      const effects: StateEffect<boolean>[] = []
+      if (cmd !== view.state.field(cmdHeldField)) effects.push(cmdHeldEffect.of(cmd))
+      if (shift !== view.state.field(shiftHeldField)) effects.push(shiftHeldEffect.of(shift))
+      if (effects.length > 0) view.dispatch({ effects })
     }
-    const onKeyDown = (e: KeyboardEvent) => syncCmdState(e.metaKey || e.key === 'Meta')
-    const onKeyUp = (e: KeyboardEvent) => syncCmdState(e.metaKey && e.key !== 'Meta')
-    const onBlur = () => syncCmdState(false)
+    const onKeyDown = (e: KeyboardEvent) =>
+      syncModState(e.metaKey || e.key === 'Meta', e.shiftKey || e.key === 'Shift')
+    const onKeyUp = (e: KeyboardEvent) =>
+      syncModState(e.metaKey && e.key !== 'Meta', e.shiftKey && e.key !== 'Shift')
+    const onBlur = () => syncModState(false, false)
     document.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('keyup', onKeyUp, true)
 
@@ -302,6 +340,7 @@ export function Editor({ onRunRequest }: EditorProps) {
           <span>{navigator.platform.includes('Mac') ? '\u2318' : 'Ctrl+'}E switch</span>
           <span>{navigator.platform.includes('Mac') ? '\u2318\u21E7' : 'Ctrl+Shift+'}E environments</span>
           <span>{navigator.platform.includes('Mac') ? '\u2318' : 'Ctrl+'}Enter run</span>
+          <span>{navigator.platform.includes('Mac') ? '\u2318\u21e7' : 'Ctrl+Shift+'}Enter run all</span>
         </div>
       </div>
 

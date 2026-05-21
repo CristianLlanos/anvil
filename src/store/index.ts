@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   Collection,
   EnvironmentFile,
+  ExecutionResult,
   HttpResponse,
   ParsedRequest,
   ResponseTab,
@@ -31,6 +32,15 @@ interface AnvilState {
   setResponseTab: (tab: ResponseTab) => void
   responseFilter: string
   setResponseFilter: (filter: string) => void
+
+  // Run-all execution
+  executionResults: ExecutionResult[] | null
+  setExecutionResults: (results: ExecutionResult[] | null) => void
+  selectedResultIndex: number
+  setSelectedResultIndex: (index: number) => void
+  updateExecutionResult: (index: number, patch: Partial<ExecutionResult>) => void
+  runId: number
+  incrementRunId: () => number
 
   // Environments
   environments: EnvironmentFile
@@ -83,6 +93,27 @@ export const useStore = create<AnvilState>((set) => ({
   setResponseTab: (tab) => set({ responseTab: tab }),
   responseFilter: '',
   setResponseFilter: (filter) => set({ responseFilter: filter }),
+
+  executionResults: null,
+  setExecutionResults: (results) => set({ executionResults: results }),
+  selectedResultIndex: 0,
+  setSelectedResultIndex: (index) => set({ selectedResultIndex: index }),
+  updateExecutionResult: (idx, patch) =>
+    set((state) => {
+      if (!state.executionResults) return state
+      const results = [...state.executionResults]
+      results[idx] = { ...results[idx], ...patch }
+      return { executionResults: results }
+    }),
+  runId: 0,
+  incrementRunId: () => {
+    let newId = 0
+    set((s) => {
+      newId = s.runId + 1
+      return { runId: newId }
+    })
+    return newId
+  },
 
   environments: {
     environments: [{ name: 'default', variables: {} as Record<string, import('./types').EnvVariable> }],

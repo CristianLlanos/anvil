@@ -1,6 +1,6 @@
 import { useStore } from '../store'
 import { formatBytes } from '../utils/formatBytes'
-import type { ResponseTab } from '../store/types'
+import type { ExecutionResult, HttpResponse, ResponseTab } from '../store/types'
 import hljs from 'highlight.js/lib/core'
 import json from 'highlight.js/lib/languages/json'
 import xml from 'highlight.js/lib/languages/xml'
@@ -35,7 +35,58 @@ export function ResponsePanel() {
   const error = useStore((s) => s.error)
   const responseTab = useStore((s) => s.responseTab)
   const setResponseTab = useStore((s) => s.setResponseTab)
+  const executionResults = useStore((s) => s.executionResults)
+  const selectedResultIndex = useStore((s) => s.selectedResultIndex)
+  const setSelectedResultIndex = useStore((s) => s.setSelectedResultIndex)
+  const parsedRequests = useStore((s) => s.parsedRequests)
+  const updateExecutionResult = useStore((s) => s.updateExecutionResult)
 
+  const isRunAllMode = executionResults !== null && executionResults.length > 1
+  const selectedResult = isRunAllMode ? executionResults[selectedResultIndex] : null
+
+  // Run-all mode
+  if (isRunAllMode) {
+    return (
+      <div className="flex flex-col h-full">
+        <ExecutionList
+          results={executionResults}
+          selectedIndex={selectedResultIndex}
+          onSelect={setSelectedResultIndex}
+        />
+        {selectedResult?.status === 'done' && selectedResult.response ? (
+          <ResponseDetail
+            response={selectedResult.response}
+            responseTab={responseTab}
+            setResponseTab={setResponseTab}
+            filter={selectedResult.filter}
+            onFilterChange={(f) => updateExecutionResult(selectedResultIndex, { filter: f })}
+          />
+        ) : selectedResult?.status === 'sending' ? (
+          <div className="flex items-center justify-center flex-1 text-text-secondary font-sans">
+            <div className="flex items-center gap-3">
+              <div className="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+              <span className="text-[12px]">Sending request...</span>
+            </div>
+          </div>
+        ) : selectedResult?.status === 'error' ? (
+          <div className="flex items-center justify-center flex-1 p-4">
+            <div className="max-w-md text-center">
+              <div className="text-error text-[12px] font-semibold mb-2 font-sans">Request failed</div>
+              <div className="text-text-secondary text-[11px] font-mono bg-surface-raised rounded p-3">
+                {selectedResult.error}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center flex-1 text-text-secondary font-sans">
+            <span className="text-[11px] opacity-50">Pending</span>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // Single-request mode (unchanged)
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full text-text-secondary font-sans">
@@ -74,7 +125,31 @@ export function ResponsePanel() {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Status + Tabs bar */}
+      <ResponseDetail
+        response={response}
+        responseTab={responseTab}
+        setResponseTab={setResponseTab}
+      />
+    </div>
+  )
+}
+
+// Shared response detail (status bar + body/headers)
+function ResponseDetail({
+  response,
+  responseTab,
+  setResponseTab,
+  filter,
+  onFilterChange,
+}: {
+  response: HttpResponse
+  responseTab: ResponseTab
+  setResponseTab: (tab: ResponseTab) => void
+  filter?: string
+  onFilterChange?: (filter: string) => void
+}) {
+  return (
+    <>
       <div className="flex items-center gap-2 px-2 py-1.5 border-b border-border bg-surface font-sans">
         <StatusBadge status={response.status} />
         <span className="text-text-secondary text-[11px] font-medium">
@@ -101,14 +176,103 @@ export function ResponsePanel() {
           <CopyButton text={response.body} />
         </div>
       </div>
-
-      {/* Content */}
       <div className="flex-1 overflow-auto p-3">
-        {responseTab === 'body' && <BodyView body={response.body} headers={response.headers} />}
+        {responseTab === 'body' && (
+          <BodyView
+            body={response.body}
+            headers={response.headers}
+            filter={filter}
+            onFilterChange={onFilterChange}
+          />
+        )}
         {responseTab === 'headers' && <HeadersView headers={response.headers} />}
       </div>
+    </>
+  )
+}
+
+// Execution list for run-all mode
+function ExecutionList({
+  results,
+  selectedIndex,
+  onSelect,
+}: {
+  results: ExecutionResult[]
+  selectedIndex: number
+  onSelect: (index: number) => void
+}) {
+  const parsedRequests = useStore((s) => s.parsedRequests)
+
+  return (
+    <div className="border-b border-border bg-surface shrink-0">
+      {results.map((result, i) => {
+        const req = parsedRequests[result.index]
+        const isSelected = i === selectedIndex
+        return (
+          <button
+            key={i}
+            onClick={() => onSelect(i)}
+            className={`w-full flex items-center gap-2 px-3 py-1.5 text-[11px] transition-colors ${
+              isSelected ? 'bg-accent/8' : 'hover:bg-surface-raised'
+            }`}
+          >
+            <span className="text-text-secondary opacity-40 w-4 text-right tabular-nums font-sans text-[10px]">
+              {i + 1}
+            </span>
+            <span className={`font-bold text-[10px] font-mono w-[42px] shrink-0 text-left ${methodColor(req?.method)}`}>
+              {req?.method}
+            </span>
+            <span className="text-text-primary truncate flex-1 text-left font-mono text-[11px]">
+              {truncateUrl(req?.url ?? '')}
+            </span>
+            <ResultStatus result={result} />
+          </button>
+        )
+      })}
     </div>
   )
+}
+
+function ResultStatus({ result }: { result: ExecutionResult }) {
+  switch (result.status) {
+    case 'pending':
+      return <span className="text-text-secondary text-[10px] font-sans opacity-30">pending</span>
+    case 'sending':
+      return (
+        <span className="flex items-center gap-1.5 text-accent text-[10px] font-sans">
+          <span className="w-3 h-3 border-[1.5px] border-accent border-t-transparent rounded-full animate-spin" />
+        </span>
+      )
+    case 'done':
+      return (
+        <span className="flex items-center gap-2 font-sans text-[10px] tabular-nums">
+          <StatusBadge status={result.response!.status} />
+          <span className="text-text-secondary opacity-60">{result.response!.duration_ms}ms</span>
+        </span>
+      )
+    case 'error':
+      return <span className="text-error text-[10px] font-sans">error</span>
+  }
+}
+
+function methodColor(method?: string): string {
+  switch (method) {
+    case 'GET': return 'text-success'
+    case 'POST': return 'text-warning'
+    case 'PUT': return 'text-accent'
+    case 'PATCH': return 'text-accent-secondary'
+    case 'DELETE': return 'text-error'
+    default: return 'text-text-secondary'
+  }
+}
+
+function truncateUrl(url: string): string {
+  try {
+    const u = new URL(url)
+    return u.pathname === '/' ? u.host : u.host + u.pathname
+  } catch {
+    return url.length > 40 ? url.slice(0, 40) + '...' : url
+  }
 }
 
 function StatusBadge({ status }: { status: number }) {
@@ -123,7 +287,12 @@ function StatusBadge({ status }: { status: number }) {
   )
 }
 
-function BodyView({ body, headers }: { body: string; headers: Record<string, string> }) {
+function BodyView({ body, headers, filter, onFilterChange }: {
+  body: string
+  headers: Record<string, string>
+  filter?: string
+  onFilterChange?: (filter: string) => void
+}) {
   const contentType = headers['content-type'] ?? ''
   const language = detectLanguage(contentType)
   const tooLarge = body.length > MAX_PREVIEW_SIZE
@@ -147,7 +316,7 @@ function BodyView({ body, headers }: { body: string; headers: Record<string, str
 
   // JSON: interactive tree view with collapsing and path filtering
   if (parsedJson !== undefined && !showRaw) {
-    return <JsonView data={parsedJson} onShowRaw={() => setShowRaw(true)} />
+    return <JsonView data={parsedJson} onShowRaw={() => setShowRaw(true)} filter={filter} onFilterChange={onFilterChange} />
   }
 
   return (

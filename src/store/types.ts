@@ -51,3 +51,13 @@ export interface Collection {
 }
 
 export type ResponseTab = 'body' | 'headers'
+
+export type ExecutionStatus = 'pending' | 'sending' | 'done' | 'error'
+
+export interface ExecutionResult {
+  index: number
+  status: ExecutionStatus
+  response: HttpResponse | null
+  error: string | null
+  filter: string
+}
