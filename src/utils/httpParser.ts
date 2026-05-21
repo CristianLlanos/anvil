@@ -1,8 +1,8 @@
 import type { EnvVariable, ParsedRequest } from '../store/types'
 
 const METHOD_PATTERN = /^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT)\s+/
-const SEPARATOR_PATTERN = /^###/
-const COMMENT_PATTERN = /^(\/\/|#(?!##))/
+const SEPARATOR_PATTERN = /^#{2,}/
+const COMMENT_PATTERN = /^(\/\/|#(?!#))/
 const HEADER_PATTERN = /^([A-Za-z0-9-]+)\s*:\s*(.+)$/
 const NAME_PATTERN = /^#\s*@name\s*=?\s*(.+)$/
 
@@ -39,7 +39,7 @@ export function parseHttpFile(content: string): ParsedRequest[] {
     if (SEPARATOR_PATTERN.test(trimmed)) {
       flush(i - 1)
       // Check for name in separator: ### Name
-      const nameMatch = trimmed.match(/^###\s+(.+)/)
+      const nameMatch = trimmed.match(/^#{2,}\s+(.+)/)
       pendingName = nameMatch ? nameMatch[1].trim() : undefined
       continue
     }
@@ -64,9 +64,9 @@ export function parseHttpFile(content: string): ParsedRequest[] {
       continue
     }
 
-    // Request line (method + url)
+    // Request line (method + url) — starts new request even mid-body if preceded by blank line
     const methodMatch = trimmed.match(METHOD_PATTERN)
-    if (methodMatch && !inBody) {
+    if (methodMatch && (!inBody || (i > 0 && lines[i - 1].trim() === ''))) {
       flush(i - 1)
       const rest = trimmed.slice(methodMatch[0].length).trim()
       const parts = rest.split(/\s+/)

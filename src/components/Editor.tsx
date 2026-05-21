@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view'
-import { EditorState, Prec } from '@codemirror/state'
+import { EditorState, Prec, StateEffect, StateField } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { bracketMatching } from '@codemirror/language'
 import { Decoration, ViewPlugin } from '@codemirror/view'
@@ -12,8 +12,8 @@ import { RequestSwitcher } from './RequestSwitcher'
 
 // Simple decoration-based syntax highlighting for .http files
 const METHOD_RE = /^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT)\s/
-const SEPARATOR_RE = /^###/
-const COMMENT_RE = /^(\/\/|#(?!##))/
+const SEPARATOR_RE = /^#{2,}/
+const COMMENT_RE = /^(\/\/|#(?!#))/
 const HEADER_RE = /^([A-Za-z0-9-]+)\s*:\s*/
 const VARIABLE_RE = /\{\{(\w+)\}\}/g
 
@@ -53,7 +53,9 @@ function buildDecorations(view: EditorView): DecorationSet {
     }
 
     const methodMatch = trimmed.match(METHOD_RE)
-    if (methodMatch && !inBody) {
+    const prevLineBlank = i > 1 && view.state.doc.line(i - 1).text.trim() === ''
+    if (methodMatch && (!inBody || prevLineBlank)) {
+      inBody = false
       hasRequest = true
       const methodEnd = line.from + text.indexOf(methodMatch[1]) + methodMatch[1].length
       builder.add(line.from + text.indexOf(methodMatch[1]), methodEnd, methodDeco)
@@ -105,6 +107,53 @@ const httpHighlighter = ViewPlugin.fromClass(
       if (update.docChanged || update.viewportChanged) {
         this.decorations = buildDecorations(update.view)
       }
+    }
+  },
+  { decorations: (v) => v.decorations },
+)
+
+// Cmd-held request highlight
+const cmdHeldEffect = StateEffect.define<boolean>()
+const cmdHeldField = StateField.define<boolean>({
+  create: () => false,
+  update(value, tr) {
+    for (const e of tr.effects) {
+      if (e.is(cmdHeldEffect)) return e.value
+    }
+    return value
+  },
+})
+
+const cmdHighlightDeco = Decoration.line({ class: 'cm-cmd-highlight' })
+
+const cmdHighlightPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+    constructor(view: EditorView) {
+      this.decorations = this.build(view)
+    }
+    update(update: ViewUpdate) {
+      if (
+        update.docChanged ||
+        update.selectionSet ||
+        update.transactions.some((t) => t.effects.some((e) => e.is(cmdHeldEffect)))
+      ) {
+        this.decorations = this.build(update.view)
+      }
+    }
+    build(view: EditorView): DecorationSet {
+      if (!view.state.field(cmdHeldField)) return Decoration.none
+      const pos = view.state.selection.main.head
+      const line = view.state.doc.lineAt(pos).number - 1
+      const requests = useStore.getState().parsedRequests
+      const idx = requests.findIndex((r) => line >= r.lineStart && line <= r.lineEnd)
+      const req = idx >= 0 ? requests[idx] : requests[useStore.getState().activeRequestIndex]
+      if (!req) return Decoration.none
+      const builder = new RangeSetBuilder<Decoration>()
+      for (let i = req.lineStart; i <= req.lineEnd && i + 1 <= view.state.doc.lines; i++) {
+        builder.add(view.state.doc.line(i + 1).from, view.state.doc.line(i + 1).from, cmdHighlightDeco)
+      }
+      return builder.finish()
     }
   },
   { decorations: (v) => v.decorations },
@@ -197,6 +246,8 @@ export function Editor({ onRunRequest }: EditorProps) {
           ...historyKeymap,
         ]),
         httpHighlighter,
+        cmdHeldField,
+        cmdHighlightPlugin,
         darkTheme,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
@@ -213,7 +264,21 @@ export function Editor({ onRunRequest }: EditorProps) {
 
     viewRef.current = view
 
+    const syncCmdState = (held: boolean) => {
+      if (held !== view.state.field(cmdHeldField)) {
+        view.dispatch({ effects: cmdHeldEffect.of(held) })
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => syncCmdState(e.metaKey || e.key === 'Meta')
+    const onKeyUp = (e: KeyboardEvent) => syncCmdState(e.metaKey && e.key !== 'Meta')
+    const onBlur = () => syncCmdState(false)
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('keyup', onKeyUp, true)
+
     return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('blur', onBlur)
       view.destroy()
       viewRef.current = null
     }

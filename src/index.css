@@ -84,6 +84,12 @@ body,
   padding: 0 4px;
 }
 
+.cm-editor .cm-cmd-highlight {
+  background: rgba(139, 106, 255, 0.08);
+  border-left: 2px solid rgba(139, 106, 255, 0.5);
+  padding-left: 2px !important;
+}
+
 /* HTTP syntax highlighting */
 .cm-http-method {
   color: #B44AEA;
