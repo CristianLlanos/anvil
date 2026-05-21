@@ -109,8 +109,8 @@ export function ResponsePanel() {
     return (
       <div className="flex items-center justify-center h-full p-4">
         <div className="max-w-md text-center">
-          <div className="text-error text-[12px] font-semibold mb-2 font-sans">Request failed</div>
-          <div className="text-text-secondary text-[11px] font-mono bg-surface-raised rounded p-3">
+          <div className="text-error text-[12px] font-semibold mb-3 font-sans">Request failed</div>
+          <div className="text-text-secondary text-[11px] font-mono bg-surface-raised rounded p-3 whitespace-pre-wrap text-left leading-relaxed">
             {error}
           </div>
         </div>

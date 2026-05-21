@@ -8,7 +8,7 @@ import { EnvironmentEditor } from './components/EnvironmentEditor'
 import { parseHttpFile, resolveVariables, substituteVariables } from './utils/httpParser'
 import { getRequestIdentity } from './utils/requestIdentity'
 import { HistoryPanel } from './components/HistoryPanel'
-import type { Collection, ExecutionResult, HttpRequest, HttpResponse } from './store/types'
+import type { Collection, EnvironmentFile, ExecutionResult, HttpRequest, HttpResponse } from './store/types'
 
 const SCRATCH_ID = 'scratch'
 const SAVE_DEBOUNCE_MS = 1000
@@ -34,12 +34,16 @@ export default function App() {
     Promise.all([
       invoke<Collection[]>('load_collections'),
       invoke<Record<string, string>>('load_filters').catch(() => ({})),
-    ]).then(([collections, filters]) => {
+      invoke<EnvironmentFile>('load_environments').catch(() => null),
+    ]).then(([collections, filters, envFile]) => {
       const scratch = collections.find((c) => c.id === SCRATCH_ID)
       if (scratch && scratch.content.trim()) {
         setEditorContent(scratch.content)
       }
       useStore.getState().setSavedFilters(filters)
+      if (envFile) {
+        useStore.getState().setEnvironments(envFile)
+      }
       setReady(true)
     }).catch(() => setReady(true))
   }, [setEditorContent])
@@ -113,9 +117,18 @@ export default function App() {
         )
         const vars = resolveVariables(activeEnv?.variables ?? {})
 
+        const resolvedUrl = substituteVariables(req.url, vars)
+        const unresolvedVars = resolvedUrl.match(/\{\{(\w+)\}\}/g)
+        if (unresolvedVars) {
+          const names = unresolvedVars.map((v) => v.slice(2, -2))
+          throw new Error(
+            `Undefined variable${names.length > 1 ? 's' : ''}: ${names.join(', ')}\n\nAdd ${names.length > 1 ? 'them' : 'it'} to the "${environments.active ?? 'default'}" environment (⌘⇧E)`,
+          )
+        }
+
         const resolvedRequest: HttpRequest = {
           method: req.method,
-          url: substituteVariables(req.url, vars),
+          url: resolvedUrl,
           headers: Object.fromEntries(
             Object.entries(req.headers).map(([k, v]) => [
               k,

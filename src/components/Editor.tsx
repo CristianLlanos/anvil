@@ -308,6 +308,53 @@ export function Editor({ onRunRequest, onRunAllRequests }: EditorProps) {
             },
           },
           {
+            key: 'Mod-l',
+            run: (view) => {
+              const pos = view.state.selection.main.head
+              const cursorLine = view.state.doc.lineAt(pos).number - 1
+              const requests = useStore.getState().parsedRequests
+              const req = requests.find((r) => cursorLine >= r.lineStart && cursorLine <= r.lineEnd)
+              if (!req?.body) return true
+
+              let bodyStartLine = -1
+              for (let ln = req.lineStart; ln <= req.lineEnd; ln++) {
+                const lineText = view.state.doc.line(ln + 1).text.trim()
+                if (lineText === '' && bodyStartLine === -1) {
+                  bodyStartLine = ln + 1
+                  break
+                }
+              }
+              if (bodyStartLine === -1) {
+                const firstNonHeader = req.lineStart + 1
+                for (let ln = firstNonHeader; ln <= req.lineEnd; ln++) {
+                  const lineText = view.state.doc.line(ln + 1).text
+                  if (!/^[A-Za-z0-9-]+\s*:/.test(lineText) && !/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s/.test(lineText.trim())) {
+                    bodyStartLine = ln
+                    break
+                  }
+                }
+              }
+              if (bodyStartLine === -1) return true
+
+              const from = view.state.doc.line(bodyStartLine + 1).from
+              const to = view.state.doc.line(req.lineEnd + 1).to
+              const bodyText = view.state.sliceDoc(from, to).trim()
+
+              try {
+                const parsed = JSON.parse(bodyText)
+                const formatted = JSON.stringify(parsed, null, 2)
+                if (formatted !== bodyText) {
+                  view.dispatch({
+                    changes: { from, to, insert: '\n' + formatted + '\n' },
+                  })
+                }
+              } catch {
+                // not valid JSON, do nothing
+              }
+              return true
+            },
+          },
+          {
             key: 'Mod-Enter',
             run: (view) => {
               const pos = view.state.selection.main.head
@@ -391,6 +438,7 @@ export function Editor({ onRunRequest, onRunAllRequests }: EditorProps) {
           <span>{navigator.platform.includes('Mac') ? '\u2318\u21E7' : 'Ctrl+Shift+'}E environments</span>
           <span>{navigator.platform.includes('Mac') ? '\u2318' : 'Ctrl+'}Enter run</span>
           <span>{navigator.platform.includes('Mac') ? '\u2318\u21e7' : 'Ctrl+Shift+'}Enter run all</span>
+          <span>{navigator.platform.includes('Mac') ? '\u2318' : 'Ctrl+'}L format</span>
           <span>{navigator.platform.includes('Mac') ? '\u2318' : 'Ctrl+'}H history</span>
         </div>
       </div>
