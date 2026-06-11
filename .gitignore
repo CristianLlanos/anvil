@@ -5,3 +5,5 @@ src-tauri/target/
 .env*
 *.pem
 *.key
+.idea/
+.DS_Store
