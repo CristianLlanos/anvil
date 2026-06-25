@@ -5,7 +5,7 @@ import { Editor } from './components/Editor'
 import { ResponsePanel } from './components/ResponsePanel'
 import { EnvironmentPicker } from './components/EnvironmentPicker'
 import { EnvironmentEditor } from './components/EnvironmentEditor'
-import { parseHttpFile, resolveVariables, substituteVariables } from './utils/httpParser'
+import { parseHttpFile, resolveVariables, substituteVariables, validateUrl } from './utils/httpParser'
 import { getRequestIdentity } from './utils/requestIdentity'
 import { HistoryPanel } from './components/HistoryPanel'
 import type { Collection, EnvironmentFile, ExecutionResult, HttpRequest, HttpResponse } from './store/types'
@@ -127,13 +127,7 @@ export default function App() {
         const vars = resolveVariables(activeEnv?.variables ?? {})
 
         const resolvedUrl = substituteVariables(req.url, vars)
-        const unresolvedVars = resolvedUrl.match(/\{\{(\w+)\}\}/g)
-        if (unresolvedVars) {
-          const names = unresolvedVars.map((v) => v.slice(2, -2))
-          throw new Error(
-            `Undefined variable${names.length > 1 ? 's' : ''}: ${names.join(', ')}\n\nAdd ${names.length > 1 ? 'them' : 'it'} to the "${environments.active ?? 'default'}" environment (⌘⇧E)`,
-          )
-        }
+        validateUrl(resolvedUrl, req.url, vars, environments.active ?? 'default')
 
         const resolvedRequest: HttpRequest = {
           method: req.method,
@@ -207,9 +201,11 @@ export default function App() {
         useStore.getState().setSelectedResultIndex(i)
 
         try {
+          const resolvedUrl = substituteVariables(req.url, vars)
+          validateUrl(resolvedUrl, req.url, vars, environments.active ?? 'default')
           const resolvedRequest: HttpRequest = {
             method: req.method,
-            url: substituteVariables(req.url, vars),
+            url: resolvedUrl,
             headers: Object.fromEntries(
               Object.entries(req.headers).map(([k, v]) => [
                 k,

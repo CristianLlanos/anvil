@@ -118,3 +118,37 @@ export function substituteVariables(
     return variables[name] ?? match
   })
 }
+
+export function validateUrl(
+  resolvedUrl: string,
+  originalUrl: string,
+  variables: Record<string, string>,
+  envName: string,
+): void {
+  const unresolved = resolvedUrl.match(/\{\{(\w+)\}\}/g)
+  if (unresolved) {
+    const names = unresolved.map((v) => v.slice(2, -2))
+    throw new Error(
+      `Undefined variable${names.length > 1 ? 's' : ''}: ${names.join(', ')}\n\nAdd ${names.length > 1 ? 'them' : 'it'} to the "${envName}" environment (⌘⇧E)`,
+    )
+  }
+
+  if (!resolvedUrl.trim()) {
+    throw new Error('URL is empty after variable substitution')
+  }
+
+  if (!/^https?:\/\//i.test(resolvedUrl)) {
+    const usedVars = originalUrl.match(/\{\{(\w+)\}\}/g)?.map((v) => v.slice(2, -2)) ?? []
+    const emptyVars = usedVars.filter((name) => variables[name] === '')
+
+    if (emptyVars.length > 0) {
+      throw new Error(
+        `Variable${emptyVars.length > 1 ? 's' : ''} ${emptyVars.map((v) => `"${v}"`).join(', ')} ${emptyVars.length > 1 ? 'are' : 'is'} empty in "${envName}"\n\nSet ${emptyVars.length > 1 ? 'their values' : 'a value'} in the environment editor (⌘⇧E)`,
+      )
+    }
+
+    throw new Error(
+      `Invalid URL: "${resolvedUrl}"\n\nURLs must start with http:// or https://`,
+    )
+  }
+}
